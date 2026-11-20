@@ -1,0 +1,11 @@
+{
+  "stations": [
+    {
+      "location_id": 0,
+      "name": "REPLACE_WITH_VERIFIED_LOCATION_NAME",
+      "role": "historical",
+      "sensor_ids": [],
+      "archive": true
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+ "contract_version": 1,
+ "grain": "source family + station + sensor + variable + unit + UTC period end + interval seconds + dataset kind + forecast snapshot",
+ "sources": {
+  "openaq_archive": "Original provider measurements, daily CSV.gz; availability varies",
+  "openaq_api": "Original provider measurements via v3; not a native pushed stream",
+  "meteo_aq": "CAMS global modeled air quality, retained forecast retrieval snapshots",
+  "meteo_weather": "Weather forecasts or historical ERA5 reanalysis; never station observations"
+ },
+ "lineage": [
+  ["OpenAQ S3/API", "bronze envelope", "normalizers.openaq", "silver/measurements", "dbo.FactReading"],
+  ["Open-Meteo", "bronze envelope", "normalizers.meteo", "silver/measurements", "dbo.FactReading"],
+  ["FactReading", "v_daily", "Superset"],
+  ["FactReading", "v_observed_weather", "Superset"]
+ ]
+}

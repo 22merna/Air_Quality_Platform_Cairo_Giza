@@ -1,0 +1,18 @@
+{
+  "stations": [
+    {
+      "location_id": 1621200,
+      "name": "Cairo",
+      "role": "historical",
+      "sensor_ids": [7041505],
+      "archive": true
+    },
+    {
+      "location_id": 6528506,
+      "name": "Walkthru Earth Main",
+      "role": "live",
+      "sensor_ids": [17538372],
+      "archive": true
+    }
+  ]
+}
