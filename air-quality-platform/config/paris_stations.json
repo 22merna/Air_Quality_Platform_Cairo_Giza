@@ -1,0 +1,25 @@
+﻿{
+  "stations": [
+    {
+      "location_id": 2681,
+      "name": "Place de l'Opera",
+      "role": "historical",
+      "sensor_ids": [5588, 5620],
+      "archive": false
+    },
+    {
+      "location_id": 4039,
+      "name": "Paris 18eme",
+      "role": "historical",
+      "sensor_ids": [1582598, 9539, 9542, 9538],
+      "archive": false
+    },
+    {
+      "location_id": 4070,
+      "name": "Boulevard Haussmann",
+      "role": "historical",
+      "sensor_ids": [9680, 9597, 1562368],
+      "archive": false
+    }
+  ]
+}

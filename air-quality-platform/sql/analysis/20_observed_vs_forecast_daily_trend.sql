@@ -1,0 +1,51 @@
+USE AirQuality;
+GO
+
+WITH ValidForecasts AS
+(
+    SELECT
+        TimestampUTC,
+        RetrievedAtUTC,
+        Value AS ForecastValue,
+        ROW_NUMBER() OVER
+        (
+            PARTITION BY StationId, ParameterId, TimestampUTC
+            ORDER BY RetrievedAtUTC DESC
+        ) AS VersionRank
+    FROM dbo.FactReading
+    WHERE SourceId = 'meteo_aq:forecast:cams_global'
+      AND StationId = '6528506'
+      AND ParameterId = 'pm2_5'
+      AND RetrievedAtUTC < TimestampUTC
+),
+Observed AS
+(
+    SELECT
+        TimestampUTC,
+        AVG(Value) AS ObservedValue
+    FROM dbo.FactReading
+    WHERE SourceId = 'openaq:observed:provider_measurement'
+      AND StationId = '6528506'
+      AND ParameterId = 'pm2_5'
+    GROUP BY TimestampUTC
+),
+Matched AS
+(
+    SELECT
+        CAST(F.TimestampUTC AS DATE) AS ReadingDate,
+        F.ForecastValue,
+        O.ObservedValue
+    FROM ValidForecasts F
+    INNER JOIN Observed O
+        ON F.TimestampUTC = O.TimestampUTC
+    WHERE F.VersionRank = 1
+)
+SELECT
+    ReadingDate,
+    COUNT(*) AS MatchedHours,
+    AVG(ObservedValue) AS AvgObservedPM25,
+    AVG(ForecastValue) AS AvgForecastPM25,
+    AVG(ObservedValue - ForecastValue) AS UnderestimationGap
+FROM Matched
+GROUP BY ReadingDate
+ORDER BY ReadingDate;

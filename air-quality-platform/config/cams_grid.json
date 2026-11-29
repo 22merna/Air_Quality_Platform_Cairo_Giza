@@ -1,0 +1,58 @@
+
+{
+  "grid_name": "cairo_giza_3x3",
+  "grid_version": "cairo_giza_3x3_v1",
+  "data_source": "open_meteo",
+  "model": "cams_global",
+  "measurement_type": "model",
+  "dataset_kind": "historical_model",
+  "native_resolution": "3-hourly",
+  "api_resolution": "hourly",
+  "points": [
+    {
+      "grid_point_id": "south_west",
+      "latitude": 29.6,
+      "longitude": 30.8
+    },
+    {
+      "grid_point_id": "south_center",
+      "latitude": 29.6,
+      "longitude": 31.2
+    },
+    {
+      "grid_point_id": "south_east",
+      "latitude": 29.6,
+      "longitude": 31.6
+    },
+    {
+      "grid_point_id": "center_west",
+      "latitude": 30.0,
+      "longitude": 30.8
+    },
+    {
+      "grid_point_id": "center",
+      "latitude": 30.0,
+      "longitude": 31.2
+    },
+    {
+      "grid_point_id": "center_east",
+      "latitude": 30.0,
+      "longitude": 31.6
+    },
+    {
+      "grid_point_id": "north_west",
+      "latitude": 30.4,
+      "longitude": 30.8
+    },
+    {
+      "grid_point_id": "north_center",
+      "latitude": 30.4,
+      "longitude": 31.2
+    },
+    {
+      "grid_point_id": "north_east",
+      "latitude": 30.4,
+      "longitude": 31.6
+    }
+  ]
+}

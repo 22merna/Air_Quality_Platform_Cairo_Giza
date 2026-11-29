@@ -22,8 +22,15 @@ def make(dag_id,schedule,jobs):
        tags=['air-quality']) as dag:
         previous=None
         for job in jobs:
-            task=PythonOperator(task_id=job.replace('-','_'),python_callable=call,op_kwargs={'job':job},
-                                execution_timeout=timedelta(hours=5))
+            task_options = {'pool': 'aq_process_pool'} if job == 'process' else {}
+
+            task = PythonOperator(
+                task_id=job.replace('-', '_'),
+                python_callable=call,
+                op_kwargs={'job': job},
+                execution_timeout=timedelta(hours=5),
+                **task_options
+            )
             if previous: previous >> task
             previous=task
     return dag

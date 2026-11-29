@@ -1,4 +1,6 @@
+
 name: air-quality-platform
+
 x-pipeline: &pipeline
   build:
     context: .
@@ -20,6 +22,7 @@ x-pipeline: &pipeline
       condition: service_started
     kafka:
       condition: service_started
+
 x-airflow: &airflow
   image: apache/airflow:2.10.5-python3.11
   env_file: .env
@@ -36,6 +39,7 @@ x-airflow: &airflow
   depends_on:
     postgres:
       condition: service_healthy
+
 services:
   postgres:
     image: postgres:16.6
@@ -50,6 +54,7 @@ services:
       test: [CMD-SHELL, 'pg_isready -U postgres -d airflow']
       interval: 5s
       retries: 30
+
   minio:
     build:
       context: .
@@ -60,14 +65,16 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     ports: ['127.0.0.1:9000:9000','127.0.0.1:9001:9001']
     volumes: [minio-data:/data]
+
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: 'Y'
       MSSQL_PID: Developer
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
-    ports: ['127.0.0.1:1433:1433']
+    ports: ['127.0.0.1:14330:1433']
     volumes: [sql-data:/var/opt/mssql]
+
   kafka:
     image: apache/kafka:3.9.0
     environment:
@@ -87,9 +94,15 @@ services:
 
   runner:
     <<: *pipeline
+    volumes:
+      - ./aq:/app/aq
+      - ./config:/app/config:ro
+      - ./data:/data
+      - ivy-cache:/root/.ivy2
     dns:
       - 1.1.1.1
     restart: unless-stopped
+
   consumer:
     <<: *pipeline
     command: python -m aq.consumer
@@ -99,6 +112,12 @@ services:
         condition: service_started
       kafka:
         condition: service_started
+
+  poller:
+    <<: *pipeline
+    command: python -m aq.poller
+    restart: unless-stopped
+
   airflow-init:
     <<: *airflow
     entrypoint: /bin/bash
@@ -108,7 +127,8 @@ services:
         airflow db migrate &&
         (airflow users list | grep -q 'admin' ||
         airflow users create --username admin --firstname Local --lastname Admin
-        --role Admin --email admin@example.invalid --password "$$AIRFLOW_ADMIN_PASSWORD")
+        --role Admin --email admin@example.invalid --password ${AIRFLOW_ADMIN_PASSWORD}
+
   airflow-web:
     <<: *airflow
     command: webserver
@@ -117,6 +137,7 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
+
   airflow-scheduler:
     <<: *airflow
     command: scheduler
@@ -124,6 +145,7 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
+
   superset-init:
     build:
       context: .
@@ -139,6 +161,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
   superset:
     build:
       context: .
@@ -152,6 +175,7 @@ services:
     depends_on:
       superset-init:
         condition: service_completed_successfully
+
   bootstrap:
     <<: *pipeline
     command: python scripts/bootstrap.py
@@ -162,6 +186,7 @@ services:
         condition: service_started
       runner:
         condition: service_started
+
 volumes:
   minio-data:
   sql-data:

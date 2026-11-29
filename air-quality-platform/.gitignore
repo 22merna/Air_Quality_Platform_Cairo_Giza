@@ -1,7 +1,44 @@
+# Environment variables and secrets
 .env
-.venv/
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
 __pycache__/
-*.pyc
-data/
-*.zip
+*.py[cod]
+.venv/
+venv/
 .pytest_cache/
+.ipynb_checkpoints/
+
+# Local databases and runtime data
+data/
+logs/
+airflow_logs/
+minio_data/
+*.sqlite
+*.sqlite-*
+*.db
+*.grib
+*.parquet
+
+# Backups
+backup_*/
+*.bak
+*.before_*
+*.backup*
+
+# Temporary outputs and logs
+*.log
+clean_dry.txt
+clean2_dry.txt
+diff_result.txt
+smoke*
+sqlserver-crash-debug.txt
+sqlserver-errorlog*
+runner-openapi.json
+*.alerts_new
+=
+*.zip
