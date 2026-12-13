@@ -2,7 +2,7 @@
 
 An end-to-end Data Engineering platform for collecting, processing, storing, monitoring, and analyzing air-quality and weather data across Cairo and Giza, Egypt.
 
-The platform combines provider-reported air-quality observations from **OpenAQ** with historical modeled weather and air-quality data from **Open-Meteo CAMS**. It supports historical ingestion and an event-driven near-real-time ingestion workflow.
+The platform combines provider-reported air-quality observations from **OpenAQ** with historical modeled weather and air-quality data from **Open-Meteo CAMS**. It supports historical ingestion and an event-driven near-real-time ingestion workflow, with automated **Telegram alerts** when the pipeline needs attention.
 
 The project is designed to preserve source identity, measurement units, timestamps, station and sensor metadata, and the distinction between observed measurements and modeled data.
 
@@ -13,7 +13,7 @@ The platform addresses the following questions:
 1. How does observed PM2.5 pollution change over time across monitored locations?
 2. How can historical observations be combined with modeled weather variables for analytical exploration?
 3. How can incoming observations be ingested and processed through an event-driven pipeline?
-4. How can data freshness, pipeline health, and processing failures be monitored?
+4. How can data freshness, pipeline health, and processing failures be monitored and reported?
 5. How can analytical datasets support comparisons between observed and modeled air-quality patterns?
 
 The platform does not make unsupported health or safety claims. Dashboards and analyses retain data provenance, freshness information, and coverage limitations.
@@ -37,24 +37,28 @@ flowchart TD
     M --> H
     M --> I
     M --> N[Pipeline Health Monitoring]
-    N --> O[Freshness and Service Checks]
+    N --> O[Service Health, Ingestion Freshness, Warehouse Freshness]
+    O --> P[Telegram Alerts]
+    Q[Runner infra.alert] --> P
+    R[Forecast DAG failure alerts] --> P
 ```
 
 ## Technology Stack
 
-| Area | Technologies |
-|---|---|
-| Programming | Python 3.11 |
-| Data Ingestion | OpenAQ API, Open-Meteo API |
-| Streaming | Apache Kafka 3.9 |
-| Data Lake | MinIO |
-| Data Processing | Apache Spark 3.5.3, Delta Lake 3.2.1 |
-| Orchestration | Apache Airflow 2.10.5 |
-| Data Warehouse | Microsoft SQL Server 2022 |
-| Analytics & Visualization | Apache Superset 4.1.1 |
-| Metadata Database | PostgreSQL |
-| Data Quality | Validation and quality-checking workflows |
-| Infrastructure | Docker Compose |
+| Area                      | Technologies                              |
+| ------------------------- | ----------------------------------------- |
+| Programming               | Python 3.11                               |
+| Data Ingestion            | OpenAQ API, Open-Meteo API                |
+| Streaming                 | Apache Kafka 3.9                          |
+| Data Lake                 | MinIO                                     |
+| Data Processing           | Apache Spark 3.5.3, Delta Lake 3.2.1      |
+| Orchestration             | Apache Airflow 2.10.5                     |
+| Data Warehouse            | Microsoft SQL Server 2022                 |
+| Analytics & Visualization | Apache Superset 4.1.1                     |
+| Metadata Database         | PostgreSQL                                |
+| Alerting                  | Telegram Bot                              |
+| Data Quality              | Validation and quality-checking workflows |
+| Infrastructure            | Docker Compose                            |
 
 ## Data Sources
 
@@ -63,6 +67,7 @@ flowchart TD
 OpenAQ provides provider-reported air-quality observations.
 
 The platform uses OpenAQ for:
+
 - Historical station measurements.
 - API-based observation polling.
 - Station and sensor metadata.
@@ -102,11 +107,11 @@ This separates ingestion from downstream processing and helps avoid losing messa
 
 ### Data Lake: Medallion Architecture
 
-| Layer | Purpose |
-|---|---|
-| Bronze | Raw source data and ingestion envelopes |
+| Layer  | Purpose                                               |
+| ------ | ----------------------------------------------------- |
+| Bronze | Raw source data and ingestion envelopes               |
 | Silver | Validated, normalized, and transformed Delta datasets |
-| Gold | SQL Server warehouse tables and analytical views |
+| Gold   | SQL Server warehouse tables and analytical views      |
 
 The processing workflow includes validation, normalization, duplicate handling, quality checks, and warehouse synchronization.
 
@@ -115,19 +120,38 @@ The processing workflow includes validation, normalization, duplicate handling, 
 Apache Airflow coordinates the platform's scheduled and operational workflows.
 
 The project includes workflows for:
+
 - Historical ingestion and backfill.
 - Historical modeled-data ingestion.
 - Near-real-time processing.
 - Pending-processing management.
 - Pipeline health monitoring.
 
-The monitoring workflow checks service availability and data freshness, helping identify ingestion or processing delays.
+### Monitor DAG
+
+The Monitor DAG (`aq_pipeline_monitor`) runs **every 5 minutes** and checks three things:
+
+| Check               | Question it answers                |
+| ------------------- | ---------------------------------- |
+| Service Health      | Are the services up?               |
+| Ingestion Freshness | Is new data still arriving?        |
+| Warehouse Freshness | Is SQL Server up to date?          |
+
+### Telegram Alerts
+
+When something needs attention, the platform sends an alert to Telegram:
+
+- The runner calls `infra.alert()` when the live path needs attention.
+- The Monitor DAG checks service health and data freshness every 5 minutes and alerts when a check fails.
+- The Forecast DAG sends an alert on failure.
+- The Telegram bot token is kept in `.env` only and must never be committed to the repository.
 
 ## Data Warehouse and Analytics
 
 The SQL Server warehouse provides structured datasets for analytical queries and dashboards.
 
 The SQL layer includes:
+
 - Fact and dimension modeling.
 - Observed air-quality measurements.
 - Modeled air-quality and weather datasets.
@@ -135,6 +159,7 @@ The SQL layer includes:
 - Data-quality and freshness information.
 
 The analysis SQL scripts explore:
+
 - PM2.5 distributions and extreme readings.
 - Hourly, daily, and monthly pollution patterns.
 - Observed-versus-modeled comparisons.
@@ -145,7 +170,7 @@ These analyses are exploratory and do not establish causation.
 
 ## Repository Structure
 
-```text
+```
 .
 ├── aq/
 │   ├── consumer.py
@@ -190,10 +215,11 @@ These analyses are exploratory and do not establish causation.
 - Docker Desktop with Docker Compose.
 - Git.
 - An OpenAQ API key, where required by the configured API workflow.
+- A Telegram bot token and chat ID, if you want alerts enabled.
 
 ### 1. Clone the repository
 
-```bash
+```
 git clone -b historical-pipeline https://github.com/22merna/Air_Quality_Platform_Cairo_Giza.git
 cd Air_Quality_Platform_Cairo_Giza
 ```
@@ -202,17 +228,17 @@ cd Air_Quality_Platform_Cairo_Giza
 
 Create a local environment file from the example:
 
-```bash
+```
 cp .env.example .env
 ```
 
 On Windows PowerShell:
 
-```powershell
+```
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and provide the required credentials and configuration values. Never commit `.env` or publish real API keys, passwords, or secret keys.
+Edit `.env` and provide the required credentials and configuration values, including the Telegram bot token for alerts. Never commit `.env` or publish real API keys, passwords, bot tokens, or secret keys.
 
 ### 3. Review source configuration
 
@@ -222,18 +248,18 @@ Use verified source location and sensor identifiers. Data availability depends o
 
 ### 4. Start the services
 
-```bash
+```
 docker compose up --build -d
 ```
 
 ### 5. Access the services
 
-| Service | Local address |
-|---|---|
-| Airflow | http://localhost:8080 |
-| Superset | http://localhost:8088 |
-| MinIO Console | http://localhost:9001 |
-| SQL Server | localhost:14330 |
+| Service       | Local address                                  |
+| ------------- | ---------------------------------------------- |
+| Airflow       | [http://localhost:8080](http://localhost:8080) |
+| Superset      | [http://localhost:8088](http://localhost:8088) |
+| MinIO Console | [http://localhost:9001](http://localhost:9001) |
+| SQL Server    | localhost:14330                                |
 
 Service credentials are configured locally through `.env`.
 
@@ -255,7 +281,7 @@ A successful code-level check does not by itself guarantee that every external A
 
 ## Project Scope
 
-This is an educational and engineering project demonstrating an end-to-end data platform, including historical ingestion, event-driven data ingestion, lakehouse processing, warehouse modeling, orchestration, monitoring, and analytical SQL workflows.
+This is an educational and engineering project demonstrating an end-to-end data platform, including historical ingestion, event-driven data ingestion, lakehouse processing, warehouse modeling, orchestration, monitoring with Telegram alerting, and analytical SQL workflows.
 
 It is not a certified environmental monitoring or public-health warning system.
 
