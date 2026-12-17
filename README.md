@@ -2,9 +2,13 @@
 
 An end-to-end Data Engineering platform for collecting, processing, storing, monitoring, and analyzing air-quality and weather data across Cairo and Giza, Egypt.
 
-The platform combines provider-reported air-quality observations from **OpenAQ** with historical modeled weather and air-quality data from **Open-Meteo CAMS**. It supports historical ingestion and an event-driven near-real-time ingestion workflow, with automated **Telegram alerts** when the pipeline needs attention.
+The platform combines provider-reported air-quality observations from **OpenAQ** with modeled air-quality and weather data from **Open-Meteo CAMS / ERA5**. It supports historical batch ingestion and an event-driven near-real-time ingestion workflow, with automated **Telegram alerts** when the pipeline needs attention.
 
-The project is designed to preserve source identity, measurement units, timestamps, station and sensor metadata, and the distinction between observed measurements and modeled data.
+A key analytical component is a **Machine Learning calibration model** that improves CAMS-based PM2.5 estimates by learning from observed OpenAQ measurements. This is a calibration task—not a future air-quality forecasting model.
+
+The platform preserves source identity, measurement units, timestamps, station and sensor metadata, and the distinction between observed, modeled, and calibrated data.
+
+---
 
 ## Project Objectives
 
@@ -14,51 +18,104 @@ The platform addresses the following questions:
 2. How can historical observations be combined with modeled weather variables for analytical exploration?
 3. How can incoming observations be ingested and processed through an event-driven pipeline?
 4. How can data freshness, pipeline health, and processing failures be monitored and reported?
-5. How can analytical datasets support comparisons between observed and modeled air-quality patterns?
+5. Can a machine-learning calibration model reduce the error in CAMS PM2.5 estimates when compared with actual station observations?
+6. How can analytical datasets support comparisons between observed, modeled, and calibrated air-quality data?
 
 The platform does not make unsupported health or safety claims. Dashboards and analyses retain data provenance, freshness information, and coverage limitations.
 
+---
+
 ## Architecture
+
+![Air Quality Platform Architecture](docs/architecture.png)
+
+The architecture image above provides a visual overview of the platform. The flow below describes the main data and orchestration paths:
 
 ```mermaid
 flowchart TD
-    A[OpenAQ API and Historical Archives] --> B[Historical Ingestion]
-    C[OpenAQ API Polling] --> D[Kafka]
-    D --> E[Bronze Consumer]
-    B --> F[MinIO Bronze]
-    E --> F
-    G[Open-Meteo CAMS Grid] --> H[Historical Model Ingestion]
-    H --> F
-    F --> I[Validation and Transformation]
-    I --> J[MinIO Silver - Delta Lake]
-    J --> K[SQL Server Warehouse - Gold]
-    K --> L[Superset Dashboards]
-    M[Apache Airflow] --> B
-    M --> H
-    M --> I
-    M --> N[Pipeline Health Monitoring]
-    N --> O[Service Health, Ingestion Freshness, Warehouse Freshness]
-    O --> P[Telegram Alerts]
-    Q[Runner infra.alert] --> P
-    R[Forecast DAG failure alerts] --> P
+    subgraph Sources["Data Sources"]
+        A["OpenAQ API & Historical Archives"]
+        B["OpenAQ API Polling"]
+        C["Open-Meteo CAMS Grid"]
+        D["Open-Meteo ERA5 Weather"]
+    end
+
+    subgraph Ingestion["Ingestion"]
+        E["Historical Batch Ingestion"]
+        F["Poller"]
+        G["Kafka"]
+        H["Bronze Consumer"]
+        I["Historical Model Ingestion"]
+    end
+
+    subgraph Lake["Data Lake"]
+        J["MinIO Bronze - Raw Data"]
+        K["Validation & Transformation"]
+        L["MinIO Silver - Delta Lake"]
+    end
+
+    subgraph ML["Machine Learning Calibration"]
+        M["Train & Evaluate Calibration Model"]
+        N["Calibrated CAMS PM2.5 Estimates"]
+    end
+
+    subgraph Analytics["Warehouse & Analytics"]
+        O["SQL Server Warehouse - Gold"]
+        P["Apache Superset Dashboards"]
+    end
+
+    A --> E --> J
+    B --> F --> G --> H --> J
+    C --> I --> J
+    D --> I
+    J --> K --> L
+    L --> M --> N --> O
+    L --> O
+    O --> P
+
+    Q["Apache Airflow"] -. "Orchestrates workflows" .-> E
+    Q -.-> I
+    Q -.-> K
+    Q --> R["Pipeline Health Monitoring"]
+    R --> S["Service Health & Data Freshness"]
+    S --> T["Telegram Alerts"]
+    U["Runner infrastructure alerts"] --> T
+    V["Forecast DAG failure alerts"] --> T
 ```
+
+### Machine Learning Calibration Flow
+
+The calibration model uses **OpenAQ observed PM2.5 measurements** as the reference and **CAMS modeled PM2.5 values** as the estimates to be improved.
+
+1. Prepare and align the observed and modeled data.
+2. Train the calibration model using the training period.
+3. Evaluate it on later, unseen data.
+4. Compare the calibrated estimates with the original CAMS estimates using MAE.
+5. Keep the calibrated results distinguishable from the original modeled data.
+
+The evaluation achieved a **24.4% reduction in Mean Absolute Error (MAE)** on the held-out test period. This result describes improvement in the tested comparison; it does not mean that every CAMS reading is guaranteed to be accurate or that the model predicts future pollution.
+
+---
 
 ## Technology Stack
 
-| Area                      | Technologies                              |
-| ------------------------- | ----------------------------------------- |
-| Programming               | Python 3.11                               |
-| Data Ingestion            | OpenAQ API, Open-Meteo API                |
-| Streaming                 | Apache Kafka 3.9                          |
-| Data Lake                 | MinIO                                     |
-| Data Processing           | Apache Spark 3.5.3, Delta Lake 3.2.1      |
-| Orchestration             | Apache Airflow 2.10.5                     |
-| Data Warehouse            | Microsoft SQL Server 2022                 |
-| Analytics & Visualization | Apache Superset 4.1.1                     |
-| Metadata Database         | PostgreSQL                                |
-| Alerting                  | Telegram Bot                              |
-| Data Quality              | Validation and quality-checking workflows |
-| Infrastructure            | Docker Compose                            |
+| Area | Technologies |
+| --- | --- |
+| Programming | Python 3.11 |
+| Data Ingestion | OpenAQ API, Open-Meteo API |
+| Streaming | Apache Kafka 3.9 |
+| Data Lake | MinIO |
+| Data Processing | Apache Spark 3.5.3, Delta Lake 3.2.1 |
+| Orchestration | Apache Airflow 2.10.5 |
+| Data Warehouse | Microsoft SQL Server 2022 |
+| Analytics & Visualization | Apache Superset 4.1.1 |
+| Metadata Database | PostgreSQL |
+| Machine Learning | Python-based calibration workflow |
+| Alerting | Telegram Bot |
+| Data Quality | Validation and quality-checking workflows |
+| Infrastructure | Docker Compose |
+
+---
 
 ## Data Sources
 
@@ -79,9 +136,13 @@ Observed measurements are kept distinct from modeled datasets.
 
 Historical modeled air-quality data is collected using the CAMS global model through Open-Meteo.
 
-The project includes a Cairo/Giza 3×3 spatial grid configuration.
+The project includes a Cairo/Giza 3×3 spatial grid configuration. Modeled data is stored with its source and model identity so that it is not confused with provider-reported station observations.
 
-Modeled data is stored with its source and model identity so that it is not confused with provider-reported station observations.
+### 3. Open-Meteo ERA5
+
+Historical weather variables are collected through Open-Meteo using ERA5. These variables support exploratory analysis of the relationship between PM2.5 and weather conditions.
+
+---
 
 ## Data Engineering Pipeline
 
@@ -107,13 +168,32 @@ This separates ingestion from downstream processing and helps avoid losing messa
 
 ### Data Lake: Medallion Architecture
 
-| Layer  | Purpose                                               |
-| ------ | ----------------------------------------------------- |
-| Bronze | Raw source data and ingestion envelopes               |
+| Layer | Purpose |
+| --- | --- |
+| Bronze | Raw source data and ingestion envelopes |
 | Silver | Validated, normalized, and transformed Delta datasets |
-| Gold   | SQL Server warehouse tables and analytical views      |
+| Gold | SQL Server warehouse tables and analytical views |
 
 The processing workflow includes validation, normalization, duplicate handling, quality checks, and warehouse synchronization.
+
+---
+
+## Machine Learning: CAMS PM2.5 Calibration
+
+CAMS provides modeled estimates, while OpenAQ provides measurements reported by monitoring stations. These are different data types and should not be treated as interchangeable.
+
+To assess and improve the modeled PM2.5 estimates, the project includes a machine-learning calibration workflow:
+
+- Aligns CAMS estimates with corresponding OpenAQ observations.
+- Learns the relationship between modeled estimates and observed measurements.
+- Trains on an earlier period and evaluates on later, unseen data.
+- Compares the original CAMS estimates with the calibrated estimates using Mean Absolute Error (MAE).
+
+**Evaluation result:** the calibration model reduced MAE by **24.4%** on the held-out test data.
+
+This is a model-calibration / bias-correction workflow, not a future-value forecasting model. Original CAMS data and calibrated outputs should remain identifiable as separate data products so their provenance is clear.
+
+---
 
 ## Orchestration and Monitoring
 
@@ -126,16 +206,17 @@ The project includes workflows for:
 - Near-real-time processing.
 - Pending-processing management.
 - Pipeline health monitoring.
+- Forecast workflow execution and failure alerting.
 
 ### Monitor DAG
 
 The Monitor DAG (`aq_pipeline_monitor`) runs **every 5 minutes** and checks three things:
 
-| Check               | Question it answers                |
-| ------------------- | ---------------------------------- |
-| Service Health      | Are the services up?               |
-| Ingestion Freshness | Is new data still arriving?        |
-| Warehouse Freshness | Is SQL Server up to date?          |
+| Check | Question it answers |
+| --- | --- |
+| Service Health | Are the services up? |
+| Ingestion Freshness | Is new data still arriving? |
+| Warehouse Freshness | Is SQL Server up to date? |
 
 ### Telegram Alerts
 
@@ -145,6 +226,8 @@ When something needs attention, the platform sends an alert to Telegram:
 - The Monitor DAG checks service health and data freshness every 5 minutes and alerts when a check fails.
 - The Forecast DAG sends an alert on failure.
 - The Telegram bot token is kept in `.env` only and must never be committed to the repository.
+
+---
 
 ## Data Warehouse and Analytics
 
@@ -168,9 +251,11 @@ The analysis SQL scripts explore:
 
 These analyses are exploratory and do not establish causation.
 
+---
+
 ## Repository Structure
 
-```
+```text
 .
 ├── aq/
 │   ├── consumer.py
@@ -202,11 +287,15 @@ These analyses are exploratory and do not establish causation.
 │   └── migration_grid_model.sql
 ├── analysis/
 ├── machine_learning/
+├── docs/
+│   └── architecture.png
 ├── docker-compose.yml
 ├── requirements.txt
 ├── START_HERE.md
 └── VALIDATION.md
 ```
+
+---
 
 ## Getting Started
 
@@ -219,57 +308,61 @@ These analyses are exploratory and do not establish causation.
 
 ### 1. Clone the repository
 
-```
+```bash
 git clone -b historical-pipeline https://github.com/22merna/Air_Quality_Platform_Cairo_Giza.git
 cd Air_Quality_Platform_Cairo_Giza
 ```
 
-### 2. Configure environment variables
+### 2. Configure Environment Variables
 
 Create a local environment file from the example:
 
-```
+```bash
 cp .env.example .env
 ```
 
 On Windows PowerShell:
 
-```
+```powershell
 Copy-Item .env.example .env
 ```
 
 Edit `.env` and provide the required credentials and configuration values, including the Telegram bot token for alerts. Never commit `.env` or publish real API keys, passwords, bot tokens, or secret keys.
 
-### 3. Review source configuration
+### 3. Review Source Configuration
 
 Review the station configuration in `config/stations.json` and the modeled spatial grid in `config/cams_grid.json`.
 
 Use verified source location and sensor identifiers. Data availability depends on the selected source locations and their coverage.
 
-### 4. Start the services
+### 4. Start the Services
 
-```
+```bash
 docker compose up --build -d
 ```
 
-### 5. Access the services
+### 5. Access the Services
 
-| Service       | Local address                                  |
-| ------------- | ---------------------------------------------- |
-| Airflow       | [http://localhost:8080](http://localhost:8080) |
-| Superset      | [http://localhost:8088](http://localhost:8088) |
+| Service | Local address |
+| --- | --- |
+| Airflow | [http://localhost:8080](http://localhost:8080) |
+| Superset | [http://localhost:8088](http://localhost:8088) |
 | MinIO Console | [http://localhost:9001](http://localhost:9001) |
-| SQL Server    | localhost:14330                                |
+| SQL Server | `localhost:14330` |
 
 Service credentials are configured locally through `.env`.
 
 For detailed setup, initialization, and operational instructions, read `START_HERE.md` and the project validation documentation.
+
+---
 
 ## Validation
 
 The repository includes validation and operational checks. Refer to `VALIDATION.md` for the checks and evidence recorded for the project.
 
 A successful code-level check does not by itself guarantee that every external API, Docker service, or deployment environment is available. Full deployment validation should be performed on the target machine with valid credentials and accessible data sources.
+
+---
 
 ## Data Limitations
 
@@ -278,12 +371,17 @@ A successful code-level check does not by itself guarantee that every external A
 - Modeled data is not equivalent to ground-based observations.
 - Historical model retrieval and observed measurement timestamps have different meanings.
 - Data freshness depends on the availability and update frequency of upstream providers.
+- The calibration model's measured improvement applies to its evaluation data and should not be generalized to every location or time period without further validation.
+
+---
 
 ## Project Scope
 
-This is an educational and engineering project demonstrating an end-to-end data platform, including historical ingestion, event-driven data ingestion, lakehouse processing, warehouse modeling, orchestration, monitoring with Telegram alerting, and analytical SQL workflows.
+This is an educational and engineering project demonstrating an end-to-end data platform, including historical ingestion, event-driven data ingestion, lakehouse processing, warehouse modeling, machine-learning calibration, orchestration, monitoring with Telegram alerting, and analytical SQL workflows.
 
 It is not a certified environmental monitoring or public-health warning system.
+
+---
 
 ## Author
 
